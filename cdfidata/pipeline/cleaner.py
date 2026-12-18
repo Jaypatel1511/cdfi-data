@@ -70,17 +70,39 @@ def clean_strings(df: pd.DataFrame, cols: list = None) -> pd.DataFrame:
 
     Args:
         df:   DataFrame
-        cols: List of columns to clean (default: all object columns)
+        cols: List of columns to clean (default: every object or string-dtype column)
 
     Returns:
         Cleaned DataFrame
     """
     if cols is None:
-        cols = df.select_dtypes(include="object").columns.tolist()
+        cols = [c for c in df.columns if _is_text_dtype(df[c].dtype)]
     for col in cols:
         if col in df.columns:
-            df[col] = df[col].str.strip()
+            df[col] = _strip(df[col])
     return df
+
+
+def _is_text_dtype(dtype) -> bool:
+    """True for object and for every pandas string dtype.
+
+    read_csv(dtype=str) gives object columns on pandas < 3 and the ``str``
+    StringDtype on pandas 3 (or on 2.x with ``future.infer_string``).
+    ``select_dtypes(include="object")`` still picks up ``str`` on pandas 3 only
+    under a Pandas4Warning, and stops at pandas 4; checking the dtype directly
+    works on every version without that warning.
+    """
+    return dtype == object or isinstance(dtype, pd.StringDtype)
+
+
+def _strip(s: pd.Series) -> pd.Series:
+    try:
+        return s.str.strip()
+    except AttributeError:
+        # An object column that is not all strings, e.g. a bool column with a
+        # blank cell after _parse_bool (True / False / None): `.str` refuses it.
+        # Strip the strings and leave every other value as it is.
+        return s.map(lambda v: v.strip() if isinstance(v, str) else v)
 
 
 def drop_empty_rows(df: pd.DataFrame, required_cols: list) -> pd.DataFrame:

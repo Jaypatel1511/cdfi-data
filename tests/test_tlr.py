@@ -238,6 +238,7 @@ def test_download_tlr_uses_passed_url(monkeypatch):
         return url
 
     monkeypatch.setattr(downloader, "download_file", fake_download_file)
+    monkeypatch.setattr(downloader, "verify_tlr_file", lambda year, path: None)
 
     downloader.download_tlr(2022, url="https://example.com/x.zip")
 

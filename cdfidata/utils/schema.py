@@ -303,7 +303,32 @@ TLR_URLS = {
     2019: "https://www.cdfifund.gov/system/files/2021-05/FY2019_Data_Documentation_Instruction.zip",
     2020: "https://www.cdfifund.gov/system/files/2022-06/FY2020_Data_Documentation_Instruction.zip",
     2021: "https://www.cdfifund.gov/system/files/2023-07/FY2021_Data_Documentation_Instruction.zip",
-    2022: "https://www.cdfifund.gov/media/8016726/download?inline",
+    # Re-pinned in 0.4.1: media/8016726/download (0.2.0-0.4.0) returns 404 by
+    # 2026-12. The file at this path is byte-identical to the one 0.4.0 was
+    # validated against (TLR_FILE_SHA256 below; cached copy of 2026-06-24).
+    2022: "https://www.cdfifund.gov/system/files/2024-12/FY2022_Data_Documentation_Instruction.zip",
+}
+
+# Identity of the release file each pinned year was validated against. A URL
+# can keep answering 200 while the file behind it changes; download_tlr()
+# refuses a file whose SHA-256 differs, because a different file is a data
+# release (row counts, headers and sentinel shares in docs/CANONICAL_SCHEMA.md
+# were measured on this one), not something to load silently.
+# Recorded 2026-12-18 for FY2022 only; the other years are not pinned yet.
+TLR_FILE_SHA256 = {
+    2022: "abbdcc79c80d54a11ddd233a0fecb4a135d9be0213ca6e32e09fc55f0e5c2628",
+}
+TLR_FILE_BYTES = {
+    2022: 27_449_988,
+}
+TLR_FILE_MEMBERS = {
+    2022: (
+        "AMIS CDFI Data Documentation FY22_Final.pdf",
+        "CDFITLR_Guidance_February_2022_Lightning.pdf",
+        "clr_fy22_release.csv",
+        "FY22 Data Release - Readme_Final.pdf",
+        "tlr_fy22_release.csv",
+    ),
 }
 
 ILR_URL = "https://data.gov/dataset/data-on-cdfi-program-awardees"
@@ -315,8 +340,10 @@ import os
 CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cdfidata", "cache")
 
 # ── Boolean value mappings ────────────────────────────────────────────────────
+# No blank in either set: a blank or whitespace-only cell is "not reported" and
+# becomes None, never False (a fabricated negative).
 BOOL_TRUE_VALUES  = {"Y", "YES", "1", "TRUE", "X", "yes", "true", "y"}
-BOOL_FALSE_VALUES = {"N", "NO",  "0", "FALSE", "",  "no",  "false", "n"}
+BOOL_FALSE_VALUES = {"N", "NO",  "0", "FALSE", "no",  "false", "n"}
 
 # ── US State abbreviations ────────────────────────────────────────────────────
 US_STATES = {

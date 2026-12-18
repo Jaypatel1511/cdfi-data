@@ -2,13 +2,14 @@
 Download and cache CDFI Fund public datasets locally.
 Files are cached to avoid repeated downloads.
 """
+import hashlib
 import os
 import zipfile
 import requests
 from pathlib import Path
 from importlib.metadata import version, PackageNotFoundError
 
-from cdfidata.utils.schema import CACHE_DIR, TLR_URLS
+from cdfidata.utils.schema import CACHE_DIR, TLR_URLS, TLR_FILE_SHA256, TLR_FILE_BYTES
 
 try:
     _VERSION = version("cdfidata")
@@ -99,6 +100,46 @@ def extract_zip(zip_path: Path, extract_to: Path = None) -> list:
     return [extract_to / name for name in names]
 
 
+ISSUES_URL = "https://github.com/Jaypatel1511/cdfi-data/issues"
+
+
+class TLRFileMismatchError(ValueError):
+    """The TLR zip for a pinned year is not the file cdfidata was validated against."""
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def verify_tlr_file(year: int, path: Path) -> None:
+    """Raise TLRFileMismatchError if ``path`` is not the pinned FY``year`` release.
+
+    Years without a pin in TLR_FILE_SHA256 are not checked.
+    """
+    expected = TLR_FILE_SHA256.get(year)
+    if expected is None:
+        return
+    got = _sha256(path)
+    if got != expected:
+        size = Path(path).stat().st_size
+        raise TLRFileMismatchError(
+            f"FY{year} TLR file {path} is not the release cdfidata was validated "
+            f"against, so cdfidata will not load it (there is no override).\n"
+            f"  expected SHA-256: {expected} ({TLR_FILE_BYTES.get(year, 0):,} bytes)\n"
+            f"  actual SHA-256:   {got} ({size:,} bytes)\n"
+            f"What you can do: if the download may have been interrupted, retry "
+            f"with force=True. If it still differs, report it at {ISSUES_URL} "
+            f"with both digests above. FY{year} is a closed historical release with "
+            f"published counts, so different bytes mean the CDFI Fund changed it: "
+            f"that is a new data release, to be re-validated in a new cdfidata "
+            f"version before it is loaded."
+        )
+
+
 def download_tlr(year: int, force: bool = False, url: str = None) -> Path:
     """
     Download TLR/CLR zip file for a given fiscal year.
@@ -111,6 +152,9 @@ def download_tlr(year: int, force: bool = False, url: str = None) -> Path:
 
     Returns:
         Path to the downloaded zip file
+
+    Raises:
+        TLRFileMismatchError: the file's SHA-256 differs from TLR_FILE_SHA256[year].
     """
     if url is None:
         if year not in TLR_URLS:
@@ -122,7 +166,11 @@ def download_tlr(year: int, force: bool = False, url: str = None) -> Path:
         url = TLR_URLS[year]
 
     filename = f"TLR_CLR_FY{year}.zip"
-    return download_file(url, filename, force=force)
+    path = download_file(url, filename, force=force)
+    # Checked on every call, cached or fresh, and for an explicit url= too:
+    # the pin is on the FY{year} file, not on where it came from.
+    verify_tlr_file(year, path)
+    return path
 
 
 def list_cached() -> list:
