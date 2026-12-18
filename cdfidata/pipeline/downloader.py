@@ -100,6 +100,9 @@ def extract_zip(zip_path: Path, extract_to: Path = None) -> list:
     return [extract_to / name for name in names]
 
 
+ISSUES_URL = "https://github.com/Jaypatel1511/cdfi-data/issues"
+
+
 class TLRFileMismatchError(ValueError):
     """The TLR zip for a pinned year is not the file cdfidata was validated against."""
 
@@ -125,12 +128,15 @@ def verify_tlr_file(year: int, path: Path) -> None:
         size = Path(path).stat().st_size
         raise TLRFileMismatchError(
             f"FY{year} TLR file {path} is not the release cdfidata was validated "
-            f"against: SHA-256 {got} ({size:,} bytes), expected {expected} "
-            f"({TLR_FILE_BYTES.get(year, 0):,} bytes). If the download was "
-            f"interrupted, retry with force=True. If the CDFI Fund has re-released "
-            f"FY{year}, that is a new data release: its row counts, headers and "
-            f"not-reported codes must be re-validated in a new cdfidata version "
-            f"before it is loaded."
+            f"against, so cdfidata will not load it (there is no override).\n"
+            f"  expected SHA-256: {expected} ({TLR_FILE_BYTES.get(year, 0):,} bytes)\n"
+            f"  actual SHA-256:   {got} ({size:,} bytes)\n"
+            f"What you can do: if the download may have been interrupted, retry "
+            f"with force=True. If it still differs, report it at {ISSUES_URL} "
+            f"with both digests above. FY{year} is a closed historical release with "
+            f"published counts, so different bytes mean the CDFI Fund changed it: "
+            f"that is a new data release, to be re-validated in a new cdfidata "
+            f"version before it is loaded."
         )
 
 

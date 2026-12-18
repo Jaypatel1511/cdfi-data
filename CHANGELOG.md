@@ -22,8 +22,17 @@
 - **`standardize` crashed on a bool column with a blank cell**, on every pandas
   version: `_parse_bool` leaves `True`/`False`/`None` in an object column and the
   strip then called `.str` on it (`AttributeError: Can only use .str accessor
-  with string values`). TLR's `low_income_area`, `minority_area` and
-  `rural_area` are such columns. Non-string values are now left as they are.
+  with string values`). `CLR_DTYPES` casts `low_income_area`, `minority_area`
+  and `rural_area` to bool (CLR, not TLR: TLR has no bool columns). Non-string
+  values are now left as they are.
+- **A whitespace-only bool cell became `False`; it is now `None`.**
+  `BOOL_FALSE_VALUES` contained `""`, so a cell of spaces, stripped, read as
+  "no": a fabricated negative. `read_csv` already turns an empty cell into NaN,
+  so only whitespace-only cells took that path. The blank is removed from the
+  set; no value set or default in the cleaner holds another blank. This predates
+  0.4.1 and is fixed here because this release changes that cleaner path. No
+  shipped output changes: the bool columns are CLR's, and the real CLR file does
+  not load (see Known issues).
 
 ### Added
 - `TLR_FILE_SHA256`, `TLR_FILE_BYTES`, `TLR_FILE_MEMBERS` in `schema.py` record
@@ -35,10 +44,27 @@
   200 can still serve a re-released file, and a different file is a data
   release that needs re-validating, not a silent load. FY2018–FY2021 are not
   pinned yet (their URLs answer 200 with the byte counts cached in June).
+  The error names the expected and actual SHA-256, says to retry with
+  `force=True` if the download may have been cut short, and otherwise to report
+  it on the issue tracker with both digests.
+- **The refusal has no override, by design.** FY2022 TLR is a closed historical
+  release with published counts, so different bytes mean changed history;
+  nmtc-mapper's LIC file is a live, re-issued list, so there a changed file warns.
 - Live test `test_fy2022_release_identity_live`: the pinned URL serves exactly
   the recorded bytes and members.
 
 ### Known, not fixed here
+- **The real FY2022 CLR file does not load**, under 0.4.0 or 0.4.1.
+  `CLRLoader().load_from_file("clr_fy22_release.csv")` (387,484 rows, from the
+  pinned FY2022 zip) raises `ValueError: Required column(s) ['total_amount'] not
+  found after standardization; the source schema may have changed.` `CLR_COLUMNS`
+  expects `FISCAL_YEAR, STATE, CENSUS_TRACT, …`; the file's headers are
+  `org_id, trans_id, fiscal_year_del__c, fipscode_2010, purpose__c,
+  originated_total_amount__c, originated_total_number__c, litp_amount__c,
+  litp_number__c, otp_amount__c, otp_number__c, AwardCategory`. The first
+  mismatch is the first header, `org_id`; none of the twelve maps. The file has
+  no `low_income_area`/`minority_area`/`rural_area` columns at all. This is
+  0.4.2, starting with a recon of the CLR schema.
 - `ILR_URL` (data.gov) and `NMTC_URL` (cdfifund.gov) in `schema.py` both return
   404. No code path or test uses either.
 

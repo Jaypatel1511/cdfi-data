@@ -61,8 +61,14 @@ def test_load_refuses_a_different_fy2022_file(fake_download, tmp_path, monkeypat
         TLRLoader().load(year=2022)
     msg = str(exc.value)
     assert "is not the release cdfidata was validated against" in msg
-    assert TLR_FILE_SHA256[2022] in msg
+    import hashlib
+    actual = hashlib.sha256((tmp_path / "TLR_CLR_FY2022.zip").read_bytes()).hexdigest()
+    assert f"expected SHA-256: {TLR_FILE_SHA256[2022]}" in msg
+    assert f"actual SHA-256:   {actual}" in msg
+    assert "there is no override" in msg
     assert "retry with force=True" in msg
+    assert "report it at https://github.com/Jaypatel1511/cdfi-data/issues" in msg
+    assert "with both digests" in msg
     assert "new data release" in msg
 
 

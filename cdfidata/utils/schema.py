@@ -340,8 +340,10 @@ import os
 CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cdfidata", "cache")
 
 # ── Boolean value mappings ────────────────────────────────────────────────────
+# No blank in either set: a blank or whitespace-only cell is "not reported" and
+# becomes None, never False (a fabricated negative).
 BOOL_TRUE_VALUES  = {"Y", "YES", "1", "TRUE", "X", "yes", "true", "y"}
-BOOL_FALSE_VALUES = {"N", "NO",  "0", "FALSE", "",  "no",  "false", "n"}
+BOOL_FALSE_VALUES = {"N", "NO",  "0", "FALSE", "no",  "false", "n"}
 
 # ── US State abbreviations ────────────────────────────────────────────────────
 US_STATES = {

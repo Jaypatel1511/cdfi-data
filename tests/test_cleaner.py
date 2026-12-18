@@ -63,6 +63,10 @@ def test_standardize_pipeline():
 # `str` there, but only under a Pandas4Warning, and pandas 4 drops it, so the
 # strip would silently stop.
 
+def _pandas_before(major, minor):
+    return tuple(int(x) for x in pd.__version__.split(".")[:2]) < (major, minor)
+
+
 def _future_string_frame():
     """A frame read the way load() reads, with pandas' string dtype in force."""
     import io
@@ -75,6 +79,13 @@ def _future_string_frame():
         except ImportError as e:  # pandas < 2.3 backs `str` with pyarrow only
             pytest.skip(f"pandas {pd.__version__}: future.infer_string needs pyarrow ({e}); "
                         f"the pandas 2.3 and 3.x legs run this")
+    if not isinstance(df["STATE"].dtype, pd.StringDtype) and _pandas_before(2, 3):
+        # pandas 2.2 with pyarrow accepts the option but read_csv(dtype=str), the
+        # way load() reads, still gives object there; the object path is covered
+        # by the tests above. From 2.3 on this frame must be StringDtype.
+        pytest.skip(f"pandas {pd.__version__}: read_csv(dtype=str) gives "
+                    f"{df['STATE'].dtype} even under future.infer_string; "
+                    f"the pandas 2.3 and 3.x legs run this")
     assert isinstance(df["STATE"].dtype, pd.StringDtype), (
         f"test precondition: expected a string dtype, got {df['STATE'].dtype}"
     )
@@ -124,7 +135,7 @@ def test_clean_strings_selects_every_text_dtype():
 
 
 def test_bool_column_with_a_blank_does_not_crash_standardize():
-    # TLR_DTYPES casts low_income_area / minority_area / rural_area to bool.
+    # CLR_DTYPES casts low_income_area / minority_area / rural_area to bool.
     # A blank cell leaves the column object dtype (True/False/None); 0.4.0 then
     # called .str.strip() on it and raised AttributeError, on every pandas.
     df = pd.DataFrame({"FLAG": ["Y", None, "N"], "AMOUNT": ["1", "2", "3"]}, dtype=object)
@@ -133,3 +144,25 @@ def test_bool_column_with_a_blank_does_not_crash_standardize():
     assert out["flag"].iloc[0] == True
     assert pd.isna(out["flag"].iloc[1])
     assert out["flag"].iloc[2] == False
+
+
+# ── a blank is not a "no" ────────────────────────────────────────────────────
+
+def test_bool_value_sets_hold_no_blank():
+    from cdfidata.utils.schema import BOOL_FALSE_VALUES, BOOL_TRUE_VALUES
+    blanks = sorted(repr(v) for v in BOOL_FALSE_VALUES | BOOL_TRUE_VALUES if not v.strip())
+    assert not blanks, f"a blank in a bool value set fabricates an answer: {blanks}"
+
+
+def test_whitespace_only_bool_cell_is_none_not_false():
+    # read_csv already makes an empty cell NaN; a whitespace-only cell survives
+    # as "  " and, stripped, used to match "" in BOOL_FALSE_VALUES -> False.
+    import io
+    df = pd.read_csv(io.StringIO("FLAG,AMOUNT\nY,1\n   ,2\nN,3\n,4\n"), dtype=str)
+    assert df["FLAG"].iloc[1] == "   "  # precondition: the blank reaches the parser
+    out = standardize(df, {"FLAG": "flag", "AMOUNT": "amount"},
+                      {"flag": "bool", "amount": "float"}, required_cols=["amount"])
+    flags = out["flag"].tolist()
+    assert flags[0] is True and flags[2] is False
+    assert flags[1] is None, f"whitespace-only cell became {flags[1]!r}, not None"
+    assert pd.isna(flags[3])
