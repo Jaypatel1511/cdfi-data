@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.4.1] — 2026-12-18
+
+### Fixed
+- **FY2022 TLR download (closes #3).** `TLR_URLS[2022]`,
+  `media/8016726/download?inline` (pinned since 0.2.0), returns 404 by 2026-12;
+  the weekly live-URL run opened #3 on 2026-11-24. Re-pinned to
+  `/system/files/2024-12/FY2022_Data_Documentation_Instruction.zip`. **Same
+  file, not a new release:** it is byte-identical (SHA-256 `abbdcc79…5c2628`,
+  27,449,988 bytes) to the copy the 0.4.0 loader cached from the old URL on
+  2026-06-24, so the row counts (1,002,505 for FY2022), headers and
+  not-reported shares in `docs/CANONICAL_SCHEMA.md` still describe it.
+  Without this fix, `load(year=2022)`, `load_range()` and `load_cumulative()`
+  raise `HTTPError` on any machine without a cached copy.
+- **`clean_strings` under pandas 3's `str` dtype.** It picked columns with
+  `select_dtypes(include="object")`. On pandas 3, `read_csv(dtype=str)` gives
+  `str` columns, which that call still includes only under a `Pandas4Warning`,
+  and pandas 4 will drop them, silently skipping the whitespace strip. It now
+  takes every object or `StringDtype` column, with no deprecated path (tests run
+  with `future.infer_string` on and `Pandas4Warning` as an error).
+- **`standardize` crashed on a bool column with a blank cell**, on every pandas
+  version: `_parse_bool` leaves `True`/`False`/`None` in an object column and the
+  strip then called `.str` on it (`AttributeError: Can only use .str accessor
+  with string values`). TLR's `low_income_area`, `minority_area` and
+  `rural_area` are such columns. Non-string values are now left as they are.
+
+### Added
+- `TLR_FILE_SHA256`, `TLR_FILE_BYTES`, `TLR_FILE_MEMBERS` in `schema.py` record
+  the FY2022 file's identity (the five members: the AMIS documentation PDF, the
+  Feb 2022 TLR guidance PDF, `clr_fy22_release.csv`, the release readme PDF,
+  `tlr_fy22_release.csv`). `download_tlr()`, and so every `load()`, raises
+  `TLRFileMismatchError` (a `ValueError`) if the FY2022 zip, cached or fresh or
+  from an explicit `url=`, has a different SHA-256. A URL that keeps answering
+  200 can still serve a re-released file, and a different file is a data
+  release that needs re-validating, not a silent load. FY2018–FY2021 are not
+  pinned yet (their URLs answer 200 with the byte counts cached in June).
+- Live test `test_fy2022_release_identity_live`: the pinned URL serves exactly
+  the recorded bytes and members.
+
+### Known, not fixed here
+- `ILR_URL` (data.gov) and `NMTC_URL` (cdfifund.gov) in `schema.py` both return
+  404. No code path or test uses either.
+
 ## [0.4.0] — 2026-06-24
 
 ### Added
